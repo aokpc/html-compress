@@ -146,22 +146,25 @@ const mimeType: Record<string, string> = {
 
 async function getFiles(path: string): Promise<Files> {
     const files: Files = {}
-    for await (const dir of Deno.readDir(path)) {
-        if (dir.name[0] === ".") {
+    for await (const fileordir of Deno.readDir(path)) {
+        if (fileordir.name === "index-compress.html") {
             continue;
         }
-        if (dir.isDirectory) {
-            files[dir.name] = await getFiles(path + "/" + dir.name)
-        } else if (dir.isFile) {
-            files[dir.name] = "data:" + (mimeType[dir.name.split(".").at(-1)] || "text/plain") + ";base64," + Buffer.from(await Deno.readFile(path + "/" + dir.name)).toBase64()
+        if (fileordir.name[0] === ".") {
+            continue;
+        }
+        if (fileordir.isDirectory) {
+            files[fileordir.name] = await getFiles(path + "/" + fileordir.name)
+        } else if (fileordir.isFile) {
+            files[fileordir.name] = "data:" + (mimeType[fileordir.name.split(".").at(-1)] || "text/plain") + ";base64," + Buffer.from(await Deno.readFile(path + "/" + fileordir.name)).toBase64()
         }
     }
     return files;
 }
 
 const files = await getFiles(Deno.args[0])
-const html = await Deno.readTextFile(Deno.args[0] + "/index.html")
+const html = await Deno.readTextFile(Deno.args[0] + "/" + (Deno.args[1] || "index.html"))
 
-const compressedhtml = "<script>" + "const $$cached = " + JSON.stringify(files) + await fetch(import.meta.resolve("./main.js")).then(r => r.text()) + "</script>" + html
+const compressedhtml = "<script>" + "window.$$cached = " + JSON.stringify(files) + await fetch(import.meta.resolve("./main.js")).then(r => r.text()) + "</script>" + html
 
 await Deno.writeTextFile(Deno.args[0] + "/index-compress.html", compressedhtml)
